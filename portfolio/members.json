@@ -1,0 +1,9 @@
+{
+  "team": "NOT_AI",
+  "course": "Webサイトの UI／UX／サイト構造改善演習（第21回〜）",
+  "members": [
+    { "id": "hirohashi", "name": "廣橋" },
+    { "id": "kawamoto", "name": "川本" },
+    { "id": "sakata", "name": "坂田" }
+  ]
+}

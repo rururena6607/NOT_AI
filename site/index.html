@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NOT_AI ポートフォリオ</title>
+  <meta name="description" content="熊本高専 公式サイトのアクセシビリティ評価演習 ― 班ポートフォリオ（廣橋・川本・坂田）">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">本文へスキップ</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#/">
+        <span class="brand-mark" aria-hidden="true">N</span>
+        <span>
+          <span class="brand-name">NOT_AI</span>
+          <span class="brand-sub">アクセシビリティ評価演習 ポートフォリオ</span>
+        </span>
+      </a>
+      <nav aria-label="メンバー" class="member-nav">
+        <ul id="member-nav-list"></ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1" class="wrap">
+    <p class="loading" role="status">読み込み中…</p>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>課題：<a href="https://kumamoto-nct.ac.jp" rel="noopener">熊本高専公式ウェブサイト</a>の「アクセシビリティ」を評価する</p>
+      <p id="generated-at"></p>
+    </div>
+  </footer>
+
+  <div id="live" class="visually-hidden" aria-live="polite"></div>
+
+  <script src="assets/vendor/marked.min.js"></script>
+  <script src="assets/vendor/purify.min.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
