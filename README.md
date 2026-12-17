@@ -37,6 +37,14 @@
 - `_` や `.` で始まるファイル・フォルダ、`README.md` は載りません（下書き置き場に使えます）
 - Markdown 先頭のヘッダー（`title` `date` `tool` `tags` `summary`）は任意です。書くと一覧が見やすくなります
 
+## アクセシビリティ評価のやり方
+
+- 手順と ◯△✕ の判定基準：[`evaluation/README.md`](evaluation/README.md)（サイトの「評価手法」）
+- 評価シートのひな形：[`templates/evaluation-sheet.md`](templates/evaluation-sheet.md)
+  → `portfolio/自分のフォルダ/eval/2026-12-17_P1_トップ.md` のように保存。スクショは `eval/shots/` へ
+- チェッカー（C1〜C11 を機械的に数えるスクリプト）：サイトの「評価ツール」からブックマークレットで使う
+- 3人のシートは、先頭の `page:` が同じものどうしがサイトの「評価比較」に並び、判定のずれと一致率が出ます
+
 ## 生成AIの利用ルール（授業より）
 
 - 使ってよいのは **無料プランのみ**：ChatGPT 無料版／学校アカウントの Gemini・Copilot（ローカル LLM は NG）
@@ -60,7 +68,8 @@ portfolio/
   hirohashi/ kawamoto/ sakata/
 site/                 … サイトのひな形（HTML / CSS / JS）
 scripts/build.py      … portfolio/ を走査して _site/ と manifest.json を生成
-templates/            … 記録のひな形・AI 出力用プロンプト
+templates/            … 記録・評価シートのひな形、AI 出力用プロンプト
+evaluation/           … 評価手法（README.md）とチェッカー（checker.js）
 .github/workflows/pages.yml … push のたびにビルドして GitHub Pages に公開
 ```
 

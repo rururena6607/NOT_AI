@@ -19,6 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PORTFOLIO = ROOT / "portfolio"
 SITE_SRC = ROOT / "site"
+EVALUATION = ROOT / "evaluation"
 OUT = ROOT / "_site"
 
 # サイトに載せる拡張子と種類
@@ -40,6 +41,44 @@ KINDS = {
     ".xlsx": "file",
     ".json": "file",
 }
+
+ROW_RE = re.compile(r"^\|\s*([MC]\d+)\s*\|(.*)\|\s*$")
+MARKS = {"◯": "◯", "○": "◯", "〇": "◯", "△": "△", "▲": "△", "✕": "✕", "×": "✕", "x": "✕", "X": "✕", "—": "—", "-": "—", "ー": "—", "－": "—"}
+
+
+def normalize_mark(cell: str) -> str:
+    cell = cell.strip()
+    if cell.startswith("対象外"):
+        return "—"
+    return MARKS.get(cell[:1], "") if cell else ""
+
+
+def parse_evaluation(body: str) -> dict:
+    """評価シートの表（| M1 | 項目 | 評価 | メモ | スクショ |）を読む。"""
+    rows = {}
+    in_comment = False
+    for line in body.splitlines():
+        if "<!--" in line:
+            in_comment = "-->" not in line
+            continue
+        if in_comment:
+            in_comment = "-->" not in line
+            continue
+        m = ROW_RE.match(line.strip())
+        if not m or m.group(1) in rows:
+            continue
+        cells = [c.strip() for c in m.group(2).split("|")]
+        cells += [""] * (4 - len(cells))
+        label, result, memo = cells[0], cells[1], cells[2]
+        count = re.search(r"(\d+)\s*回", result) or re.search(r"(\d+)", result)
+        rows[m.group(1)] = {
+            "label": label,
+            "mark": normalize_mark(result),
+            "count": int(count.group(1)) if count and m.group(1) in ("M4", "M5") else None,
+            "memo": memo,
+        }
+    return rows
+
 
 DATE_RE = re.compile(r"(20\d{2})[-_.]?(\d{2})[-_.]?(\d{2})")
 JST = timezone(timedelta(hours=9))
@@ -102,6 +141,8 @@ def collect(member_dir: Path, member_id: str) -> list[dict]:
         rel_parts = path.relative_to(member_dir).parts
         if any(p.startswith((".", "_")) for p in rel_parts):
             continue  # .gitkeep や _下書き などは載せない
+        if "shots" in rel_parts[:-1]:
+            continue  # 評価シートから参照するスクショは一覧に出さない
         if path.name.lower() == "readme.md":
             continue
         kind = KINDS.get(path.suffix.lower())
@@ -111,11 +152,21 @@ def collect(member_dir: Path, member_id: str) -> list[dict]:
         meta: dict = {}
         title = None
         summary = ""
+        evaluation = None
         if kind in ("markdown", "text"):
             text = path.read_text(encoding="utf-8", errors="replace")
             meta, body = parse_front_matter(text)
             title = meta.get("title") or (first_heading(body) if kind == "markdown" else None)
             summary = meta.get("summary") or summary_of(body)
+            if kind == "markdown" and (meta.get("type") == "evaluation" or "eval" in rel_parts[:-1]):
+                rows = parse_evaluation(body)
+                if rows:
+                    evaluation = {
+                        "page": meta.get("page") or title or path.stem,
+                        "url": meta.get("url", ""),
+                        "browser": meta.get("browser", ""),
+                        "rows": rows,
+                    }
 
         tags = meta.get("tags") or []
         if isinstance(tags, str):
@@ -133,6 +184,7 @@ def collect(member_dir: Path, member_id: str) -> list[dict]:
                 "summary": summary,
                 "tags": tags,
                 "size": path.stat().st_size,
+                "evaluation": evaluation,
             }
         )
     # 新しい日付が上。日付なしは最後。
@@ -147,6 +199,25 @@ def main() -> int:
         shutil.rmtree(OUT)
     shutil.copytree(SITE_SRC, OUT)
     shutil.copytree(PORTFOLIO, OUT / "portfolio")
+    shutil.copytree(EVALUATION, OUT / "evaluation")
+
+    docs = []
+    for path in sorted(EVALUATION.glob("*.md")):
+        meta, body = parse_front_matter(path.read_text(encoding="utf-8"))
+        docs.append(
+            {
+                "member": None,
+                "path": "evaluation/" + path.name,
+                "name": path.name,
+                "kind": "markdown",
+                "title": meta.get("title") or first_heading(body) or path.stem,
+                "date": None,
+                "tool": "",
+                "summary": meta.get("summary", ""),
+                "tags": [],
+                "evaluation": None,
+            }
+        )
 
     members = []
     total = 0
@@ -163,12 +234,14 @@ def main() -> int:
         "course": config.get("course", ""),
         "generated_at": datetime.now(JST).isoformat(timespec="minutes"),
         "members": members,
+        "docs": docs,
     }
     (OUT / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     (OUT / ".nojekyll").touch()
-    print(f"_site/ を生成しました（合計 {total} 件）")
+    n_eval = sum(1 for m in members for e in m["entries"] if e["evaluation"])
+    print(f"_site/ を生成しました（合計 {total} 件・うち評価シート {n_eval} 件）")
     return 0
 
 

@@ -220,3 +220,25 @@ h2 { font-size: 1.25rem; margin: 40px 0 12px; }
 @media (prefers-reduced-motion: no-preference) {
   .card, .entry { transition: border-color 120ms ease; }
 }
+
+/* ---- 評価比較 ---- */
+.muted { color: var(--muted); font-size: 0.875rem; }
+.compare-section { margin-top: 40px; }
+.table-wrap { overflow-x: auto; }
+table.compare { border-collapse: collapse; width: 100%; min-width: 640px; background: var(--surface); font-size: 0.9375rem; }
+table.compare th, table.compare td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+table.compare thead th { background: var(--bg); white-space: nowrap; }
+table.compare tbody th { font-weight: 600; min-width: 12em; }
+table.compare .id { font-family: var(--mono); color: var(--muted); margin-right: 4px; }
+table.compare tr.differ { background: color-mix(in srgb, var(--focus) 8%, var(--surface)); }
+.mark { font-size: 1.375rem; line-height: 1; margin-right: 6px; vertical-align: -2px; }
+.mark-text { font-size: 0.8125rem; color: var(--muted); }
+.count { display: block; font-weight: 700; font-family: var(--mono); }
+.memo { display: block; font-size: 0.8125rem; color: var(--muted); margin-top: 2px; }
+.status { white-space: nowrap; font-weight: 700; }
+.status.is-differ { color: var(--focus); }
+.status.is-agree { color: var(--sakata); }
+.rate { font-family: var(--mono); font-size: 1.25rem; font-weight: 700; padding-top: 0; }
+kbd { font-family: var(--mono); font-size: 0.8125rem; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--surface); }
+button.btn { font: inherit; font-weight: 600; cursor: pointer; }
+.bookmarklet { cursor: grab; }

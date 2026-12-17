@@ -14,6 +14,9 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const memberById = (id) => data.members.find((m) => m.id === id);
   const allEntries = () => data.members.flatMap((m) => m.entries);
+  const allDocs = () => [...allEntries(), ...(data.docs || [])];
+  const METHOD_PATH = "evaluation/README.md";
+  const MARK_TEXT = { "◯": "問題なし", "△": "一部問題あり", "✕": "問題あり", "—": "対象なし" };
   const encPath = (p) => p.split("/").map(encodeURIComponent).join("/");
   const viewHref = (p) => "#/v/" + encPath(p);
 
@@ -42,6 +45,9 @@
   function renderNav(current) {
     navList.innerHTML = [
       `<li><a href="#/" ${current === "home" ? 'aria-current="page"' : ""}>班トップ</a></li>`,
+      `<li><a href="${viewHref(METHOD_PATH)}" ${current === "method" ? 'aria-current="page"' : ""}>評価手法</a></li>`,
+      `<li><a href="#/compare" ${current === "compare" ? 'aria-current="page"' : ""}>評価比較</a></li>`,
+      `<li><a href="#/tools" ${current === "tools" ? 'aria-current="page"' : ""}>評価ツール</a></li>`,
       ...data.members.map(
         (m) => `<li><a href="#/m/${m.id}" ${current === m.id ? 'aria-current="page"' : ""}>
           <span class="dot" style="background:var(--${m.id}, var(--accent))" aria-hidden="true"></span>${esc(m.name)}</a></li>`
@@ -53,6 +59,7 @@
     const m = memberById(e.member);
     const chips = [
       showMember ? `<li class="chip"><span class="dot" style="background:var(--${m.id})" aria-hidden="true"></span>${esc(m.name)}</li>` : "",
+      e.evaluation ? `<li class="chip">評価シート：${esc(e.evaluation.page)}</li>` : "",
       e.tool ? `<li class="chip">${esc(e.tool)}</li>` : "",
       `<li class="chip">${KIND_LABEL[e.kind] || e.kind}</li>`,
       ...e.tags.map((t) => `<li class="chip">#${esc(t)}</li>`),
@@ -98,6 +105,12 @@
           <li>ペルソナ（属性：小中高生・保護者・企業・地域の方／特性：視覚・聴覚障害、色覚異常、四肢障害）を設定する</li>
         </ul>
       </section>
+
+      <p class="actions" style="margin-top:12px">
+        <a class="btn" href="${viewHref(METHOD_PATH)}">評価手法と判定基準</a>
+        <a class="btn" href="#/compare">3人の評価を比べる</a>
+        <a class="btn" href="#/tools">チェッカーを使う</a>
+      </p>
 
       <h2>メンバー</h2>
       <ul class="cards">
@@ -166,8 +179,9 @@
   }
 
   async function viewEntry(path) {
-    const e = allEntries().find((x) => x.path === path);
+    const e = allDocs().find((x) => x.path === path);
     if (!e) return viewNotFound();
+    if (!e.member) return viewDoc(e);
     const m = memberById(e.member);
     renderNav(m.id);
     setTitle(e.title);
@@ -190,7 +204,10 @@
         <a class="btn" href="#/m/${m.id}">${esc(m.name)} の一覧に戻る</a>
       </div>`;
 
-    const doc = document.getElementById("doc");
+    await loadInto(document.getElementById("doc"), e, url);
+  }
+
+  async function loadInto(doc, e, url) {
     try {
       if (e.kind === "markdown" || e.kind === "text") {
         const res = await fetch(url);
@@ -235,10 +252,166 @@
       const h = a.getAttribute("href");
       if (isRel(h)) {
         const p = decodeURIComponent(resolve(h));
-        a.href = allEntries().some((x) => x.path === p) ? viewHref(p) : encPath(p);
+        a.href = allDocs().some((x) => x.path === p) ? viewHref(p) : encPath(p);
       } else if (/^https?:/i.test(h)) {
         a.rel = "noopener";
       }
+    });
+  }
+
+  // 班共通の文書（評価手法など）
+  async function viewDoc(e) {
+    renderNav(e.path === METHOD_PATH ? "method" : "");
+    setTitle(e.title);
+    const url = encPath(e.path);
+    main.innerHTML = `
+      <nav class="breadcrumb" aria-label="パンくずリスト"><ol><li><a href="#/">班トップ</a></li><li aria-current="page">${esc(e.title)}</li></ol></nav>
+      <h1>${esc(e.title)}</h1>
+      ${e.summary ? `<p class="lead">${esc(e.summary)}</p>` : ""}
+      <article class="doc" id="doc" aria-label="${esc(e.title)}"><p class="loading">読み込み中…</p></article>
+      <div class="actions"><a class="btn" href="#/compare">評価比較へ</a><a class="btn" href="#/tools">チェッカーを使う</a></div>`;
+    await loadInto(document.getElementById("doc"), e, url);
+  }
+
+  // ---------- 評価比較 ----------
+  const markCell = (mark) =>
+    mark ? `<span class="mark" aria-hidden="true">${esc(mark)}</span><span class="mark-text">${MARK_TEXT[mark] || ""}</span>` : `<span class="muted">未記入</span>`;
+  const idOrder = (id) => (id[0] === "M" ? 0 : 100) + parseInt(id.slice(1), 10);
+
+  function viewCompare() {
+    renderNav("compare");
+    setTitle("評価比較");
+    const sheets = allEntries().filter((e) => e.evaluation);
+    const pages = [...new Set(sheets.map((e) => e.evaluation.page.trim()))].sort((a, b) => a.localeCompare(b, "ja"));
+
+    let html = `
+      <nav class="breadcrumb" aria-label="パンくずリスト"><ol><li><a href="#/">班トップ</a></li><li aria-current="page">評価比較</li></ol></nav>
+      <h1>評価比較</h1>
+      <p class="lead">同じページを3人が評価した結果を並べています。判定が割れた項目（「ずれ」）は基準や操作の違いを話し合いましょう。判定基準は<a href="${viewHref(METHOD_PATH)}">評価手法</a>を参照。</p>`;
+
+    if (!pages.length) {
+      html += `<p class="empty">まだ評価シートがありません。<code>templates/evaluation-sheet.md</code> をコピーして
+        <code>portfolio/自分のフォルダ/eval/</code> に置き、push すると表示されます。先頭の <code>page:</code> が同じシートどうしが比較されます。</p>`;
+      main.innerHTML = html;
+      return;
+    }
+
+    const summary = [];
+    let body = "";
+    pages.forEach((page, pi) => {
+      // メンバーごとに、そのページの最新のシート
+      const byMember = data.members.map((m) => ({
+        m,
+        e: sheets.filter((e) => e.member === m.id && e.evaluation.page.trim() === page).sort((a, b) => (b.date || "").localeCompare(a.date || ""))[0],
+      }));
+      const ids = [...new Set(byMember.flatMap(({ e }) => (e ? Object.keys(e.evaluation.rows) : [])))].sort((a, b) => idOrder(a) - idOrder(b));
+      let agree = 0, differ = 0;
+      const rows = ids.map((id) => {
+        const cells = byMember.map(({ e }) => (e ? e.evaluation.rows[id] : null));
+        const label = cells.find((c) => c && c.label)?.label || id;
+        const marks = cells.filter((c) => c && c.mark).map((c) => c.mark);
+        const counts = cells.filter((c) => c && c.count != null).map((c) => c.count);
+        let status = "—";
+        if (marks.length >= 2) {
+          if (new Set(marks).size === 1) { status = "一致"; agree++; } else { status = "ずれ"; differ++; }
+        }
+        const spread = counts.length >= 2 ? `<br><span class="muted">差 ${Math.max(...counts) - Math.min(...counts)} 回</span>` : "";
+        return `<tr class="${status === "ずれ" ? "differ" : ""}">
+          <th scope="row"><span class="id">${esc(id)}</span> ${esc(label)}</th>
+          ${cells.map((c, i) => `<td>${c ? markCell(c.mark) + (c.count != null ? `<span class="count">${c.count} 回</span>` : "") + (c.memo ? `<span class="memo">${esc(c.memo)}</span>` : "") : byMember[i].e ? `<span class="muted">記入なし</span>` : ""}</td>`).join("")}
+          <td class="status ${status === "ずれ" ? "is-differ" : status === "一致" ? "is-agree" : ""}">${status === "ずれ" ? "⚠ ずれ" : status === "一致" ? "✔ 一致" : "—"}${spread}</td>
+        </tr>`;
+      });
+      const rate = agree + differ ? Math.round((agree / (agree + differ)) * 100) : null;
+      summary.push({ page, pi, rate, agree, differ, n: byMember.filter((x) => x.e).length });
+      const url = byMember.find((x) => x.e && x.e.evaluation.url)?.e.evaluation.url;
+      body += `
+        <section aria-labelledby="pg-${pi}" class="compare-section">
+          <h2 id="pg-${pi}">${esc(page)}</h2>
+          <p class="muted">${url ? `<a href="${esc(url)}" rel="noopener">${esc(url)}</a>　` : ""}評価済み ${byMember.filter((x) => x.e).length} / ${data.members.length} 人${rate != null ? `　一致率 <strong>${rate}%</strong>（${agree} / ${agree + differ} 項目）` : ""}</p>
+          <div class="table-wrap" tabindex="0" role="region" aria-label="${esc(page)} の比較表（横にスクロールできます）">
+            <table class="compare">
+              <thead><tr><th scope="col">項目</th>${byMember.map(({ m, e }) => `<th scope="col"><span class="dot" style="background:var(--${m.id})" aria-hidden="true"></span>${e ? `<a href="${viewHref(e.path)}">${esc(m.name)}</a><br><span class="muted">${fmtDate(e.date)}</span>` : `${esc(m.name)}<br><span class="muted">未評価</span>`}</th>`).join("")}<th scope="col">比較</th></tr></thead>
+              <tbody>${rows.join("")}</tbody>
+            </table>
+          </div>
+        </section>`;
+    });
+
+    html += `
+      <h2>ページごとの一致率</h2>
+      <ul class="entries">${summary.map((s) => `<li class="entry" style="--member:var(--accent)">
+        <span class="rate">${s.rate != null ? s.rate + "%" : "—"}</span>
+        <h3><a href="#pg-${s.pi}" data-jump="pg-${s.pi}">${esc(s.page)}</a></h3>
+        <p class="desc">評価済み ${s.n} 人・一致 ${s.agree} 項目・ずれ ${s.differ} 項目</p></li>`).join("")}
+      </ul>` + body;
+    main.innerHTML = html;
+    main.querySelectorAll("[data-jump]").forEach((a) =>
+      a.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        const h = document.getElementById(a.dataset.jump);
+        h.tabIndex = -1;
+        h.focus();
+        h.scrollIntoView();
+      })
+    );
+  }
+
+  // ---------- 評価ツール ----------
+  async function viewTools() {
+    renderNav("tools");
+    setTitle("評価ツール");
+    main.innerHTML = `
+      <nav class="breadcrumb" aria-label="パンくずリスト"><ol><li><a href="#/">班トップ</a></li><li aria-current="page">評価ツール</li></ol></nav>
+      <h1>評価ツール（チェッカー）</h1>
+      <p class="lead">確認項目 C1〜C11 を、決められたルールで機械的に数えるスクリプトです。生成AIは使っていないので、同じページなら誰が実行しても同じ結果になります。</p>
+
+      <h2>使い方 1：ブックマークレット（おすすめ）</h2>
+      <ol>
+        <li>ブックマークバーを表示する（Chrome / Edge：<kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd>）</li>
+        <li>下のボタンをブックマークバーへドラッグする</li>
+        <li>評価したいページを開き、ブックマークバーの「A11yチェック」を押す</li>
+        <li>右上に結果が出る。「Markdown をコピー」を押し、評価シートの「チェッカー結果」に貼る</li>
+      </ol>
+      <p><a class="btn bookmarklet" id="bookmarklet" href="#">A11yチェック</a></p>
+      <p class="muted">サイトの設定によってはブックマークレットが動かないことがあります。その場合は使い方 2 を使ってください。</p>
+
+      <h2>使い方 2：開発者ツールのコンソールに貼る</h2>
+      <ol>
+        <li>評価したいページで <kbd>F12</kbd> を押し、「Console（コンソール）」タブを開く</li>
+        <li>下の「コードをコピー」を押し、コンソールに貼り付けて <kbd>Enter</kbd>
+          （初回は「allow pasting」と入力するよう求められることがあります）</li>
+        <li>該当箇所の一覧（どの画像に alt がないか等）もコンソールに表で出ます</li>
+      </ol>
+      <p class="actions"><button type="button" class="btn" id="copy-code">コードをコピー</button>
+        <a class="btn" href="evaluation/checker.js" download>checker.js をダウンロード</a></p>
+      <p id="copy-msg" role="status" class="muted"></p>
+
+      <h2>チェッカーでは分からないこと</h2>
+      <ul>
+        <li>alt の<strong>内容が適切か</strong>（「画像」「写真」などの怪しいものは候補として出す。最後は人が見る）</li>
+        <li>背景が画像の部分のコントラスト（件数だけ出すので、WebAIM Contrast Checker で測る）</li>
+        <li>専門用語やカタカナ語の多さ（長い文の割合だけ出す）</li>
+        <li>M1〜M3 の操作テスト（Tab 回数 M4・M5 は計算値を出すので、手で数えた値と比べる）</li>
+      </ul>`;
+
+    const msg = document.getElementById("copy-msg");
+    let code = "";
+    try {
+      const r = await fetch("evaluation/checker.js", { cache: "no-cache" });
+      if (!r.ok) throw new Error(r.status);
+      code = await r.text();
+      document.getElementById("bookmarklet").href = "javascript:void%20" + encodeURIComponent(code.replace(/^\/\*![\s\S]*?\*\/\s*/, ""));
+    } catch (err) {
+      msg.textContent = "checker.js を読み込めませんでした。ダウンロードして使ってください。";
+    }
+    document.getElementById("bookmarklet").addEventListener("click", (ev) => {
+      ev.preventDefault();
+      msg.textContent = "このボタンは押すのではなく、ブックマークバーへドラッグしてください。";
+    });
+    document.getElementById("copy-code").addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(code); msg.textContent = "コピーしました。評価したいページのコンソールに貼り付けてください。"; }
+      catch { msg.textContent = "コピーできませんでした。checker.js をダウンロードして使ってください。"; }
     });
   }
 
@@ -253,6 +426,8 @@
     const h = location.hash.replace(/^#/, "") || "/";
     if (h.startsWith("/m/")) viewMember(decodeURIComponent(h.slice(3)));
     else if (h.startsWith("/v/")) viewEntry(h.slice(3).split("/").map(decodeURIComponent).join("/"));
+    else if (h === "/compare") viewCompare();
+    else if (h === "/tools") viewTools();
     else if (h === "/" || h === "") viewHome();
     else viewNotFound();
     focusMain();
