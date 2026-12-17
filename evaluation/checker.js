@@ -105,7 +105,14 @@
        ...suspicious.map((e) => ["不適切な疑い", `alt="${e.alt}"`, short(e.currentSrc || e.src || "")])]);
   }
 
-  // ---------------- C2 見出しの順番 ----------------
+  // 本文の文（C2 の「見出しが足りない」判定と C11 で使う）
+  const sentences = (() => {
+    const root = document.querySelector("main,[role=main]") || document.body;
+    const text = [...root.querySelectorAll("p,li,dd,td")].filter(isVisible).map((e) => txt(e.innerText)).join("。");
+    return text.split(/[。！？!?]/).map(txt).filter((s) => s.length >= 5);
+  })();
+
+  // ---------------- C2 見出しの順番と数 ----------------
   {
     const hs = [...document.querySelectorAll("h1,h2,h3,h4,h5,h6,[role=heading]")].filter(isVisible);
     const lv = (h) => (h.getAttribute("role") === "heading" ? +h.getAttribute("aria-level") || 2 : +h.tagName[1]);
@@ -118,10 +125,14 @@
       prev = l;
     }
     const emptyH = hs.filter((h) => !accName(h)).length;
-    let problems = skips.length + emptyH + (h1 === 1 ? 0 : 1);
-    const mark = h1 === 0 ? "✕" : grade(problems, 0, 2);
-    add("C2", "見出しの順番", mark,
-      `見出し ${hs.length} 件／h1 ${h1} 個・レベルの飛び ${skips.length} 箇所・空の見出し ${emptyH} 件`,
+    // h2 以下の見出しが1つもない＝本文に区切りの見出しがなく、「見出しで移動」が使えない
+    const sub = hs.filter((h) => lv(h) >= 2).length;
+    const noSub = sub === 0 && sentences.length >= 10;
+    const problems = skips.length + emptyH + (h1 === 1 ? 0 : 1);
+    const mark = h1 === 0 || noSub ? "✕" : grade(problems, 0, 2);
+    add("C2", "見出しの順番と数", mark,
+      `見出し ${hs.length} 件（h2 以下 ${sub} 件）／h1 ${h1} 個・レベルの飛び ${skips.length} 箇所・空の見出し ${emptyH} 件` +
+        (noSub ? `／本文が ${sentences.length} 文あるのに区切りの見出しがない` : ""),
       [...skips.map((s) => ["飛び", ...s]), ["(一覧)", hs.map((h) => "h" + lv(h)).join(" "), ""]]);
   }
 
@@ -292,9 +303,7 @@
 
   // ---------------- C11 文章の分かりやすさ（指標） ----------------
   {
-    const root = document.querySelector("main,[role=main]") || document.body;
-    const text = [...root.querySelectorAll("p,li,dd,td")].filter(isVisible).map((e) => txt(e.innerText)).join("。");
-    const sents = text.split(/[。！？!?]/).map(txt).filter((s) => s.length >= 5);
+    const sents = sentences;
     const long = sents.filter((s) => s.length > 60);
     const rate = sents.length ? (long.length / sents.length) * 100 : 0;
     const mark = !sents.length ? "—" : rate < 10 ? "◯" : rate < 30 ? "△" : "✕";
